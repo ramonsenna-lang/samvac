@@ -7,6 +7,39 @@ import { PrintHelp } from './PrintHelp';
 import { AuxLists } from './AuxLists';
 import { Combobox } from './Combobox';
 import { cleanValue, isActive, sortOptions } from '../lib/options';
+import { currentTheme, setTheme } from '../lib/theme';
+import type { Theme } from '../lib/theme';
+
+/** Aparência: modo claro (padrão) ou escuro, aplicado na hora e salvo neste navegador. */
+function Appearance() {
+  const [theme, setThemeState] = useState<Theme>(currentTheme());
+  const choose = (t: Theme) => {
+    setTheme(t);
+    setThemeState(t);
+  };
+  return (
+    <section className="panel" aria-labelledby="aparencia-title">
+      <h2 id="aparencia-title">Aparência</h2>
+      <div className="theme-options" role="radiogroup" aria-labelledby="aparencia-title">
+        {(
+          [
+            ['light', 'Modo claro'],
+            ['dark', 'Modo escuro'],
+          ] as [Theme, string][]
+        ).map(([t, label]) => (
+          <label key={t} className={`theme-opt theme-opt-${t}${theme === t ? ' selected' : ''}`}>
+            <input type="radio" name="theme" value={t} checked={theme === t} onChange={() => choose(t)} />
+            <span className="theme-swatch" aria-hidden="true" />
+            {label}
+          </label>
+        ))}
+      </div>
+      <p className="hint">
+        A escolha vale para este navegador. A folha, as etiquetas e a impressão continuam brancas nos dois modos.
+      </p>
+    </section>
+  );
+}
 
 type NumKey = 'marginTop' | 'marginLeft' | 'gapX' | 'gapY' | 'offsetX' | 'offsetY';
 
@@ -31,6 +64,7 @@ export function Settings({ store }: { store: Store }) {
       <div className="settings-grid">
         <ProfileEditor store={store} />
         <div className="settings-side">
+          <Appearance />
           <DefaultUnit store={store} />
           <BackupPanel store={store} />
         </div>
