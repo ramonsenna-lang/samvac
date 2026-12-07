@@ -1,0 +1,266 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { LabelRecord, Preferences, PrintProfile, SheetItem } from './lib/types';
+import * as db from './lib/db';
+import { defaultProfile, DEFAULT_PROFILE_ID } from './lib/profiles';
+import { paginate } from './lib/layout';
+import { useRoute } from './lib/router';
+import type { Route } from './lib/router';
+import { Welcome } from './components/Welcome';
+import { Repository } from './components/Repository';
+import { Builder } from './components/Builder';
+import { Settings } from './components/Settings';
+import { PrintRoot } from './components/PrintRoot';
+import type { PrintJob } from './components/PrintRoot';
+
+const SHEET_KEY = 'samvac.sheet';
+
+export interface Store {
+  records: LabelRecord[];
+  recordMap: Map<string, LabelRecord>;
+  prefs: Preferences;
+  profiles: PrintProfile[];
+  profile: PrintProfile;
+  sheetItems: SheetItem[];
+  startPosition: number;
+  reload: () => Promise<void>;
+  saveRecord: (r: LabelRecord) => Promise<void>;
+  removeRecord: (id: string) => Promise<void>;
+  setPrefs: (p: Preferences) => Promise<void>;
+  saveProfile: (p: PrintProfile) => Promise<void>;
+  setSheetItems: (items: SheetItem[]) => void;
+  addToSheet: (id: string, copies?: number) => void;
+  setStartPosition: (n: number) => void;
+  print: (job: PrintJob) => void;
+  notify: (msg: string) => void;
+  go: (r: Route) => void;
+}
+
+function loadSheet(): { items: SheetItem[]; start: number } {
+  try {
+    const raw = sessionStorage.getItem(SHEET_KEY);
+    if (raw) {
+      const v = JSON.parse(raw);
+      if (Array.isArray(v.items)) return { items: v.items, start: Number(v.start) || 1 };
+    }
+  } catch {
+    /* ignora */
+  }
+  return { items: [], start: 1 };
+}
+
+export function App() {
+  const [route, go] = useRoute();
+  const [records, setRecords] = useState<LabelRecord[]>([]);
+  const [prefs, setPrefsState] = useState<Preferences>(db.defaultPreferences());
+  const [profiles, setProfiles] = useState<PrintProfile[]>([defaultProfile()]);
+  const [loaded, setLoaded] = useState(false);
+  const [dbError, setDbError] = useState<string | null>(null);
+  const [sheetItems, setSheetItems] = useState<SheetItem[]>(() => loadSheet().items);
+  const [startPosition, setStartPosition] = useState<number>(() => loadSheet().start);
+  const [printJob, setPrintJob] = useState<PrintJob | null>(null);
+  const [toast, setToast] = useState('');
+
+  const reload = useCallback(async () => {
+    try {
+      const [r, p, pr] = await Promise.all([db.listLabels(), db.getPreferences(), db.listProfiles()]);
+      setRecords(r);
+      setPrefsState(p);
+      setProfiles(pr);
+      setDbError(null);
+    } catch (e) {
+      setDbError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  useEffect(() => {
+    sessionStorage.setItem(SHEET_KEY, JSON.stringify({ items: sheetItems, start: startPosition }));
+  }, [sheetItems, startPosition]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(''), 4500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const recordMap = useMemo(() => new Map(records.map((r) => [r.id, r])), [records]);
+  const profile =
+    profiles.find((p) => p.id === prefs.activeProfileId) ??
+    profiles.find((p) => p.id === DEFAULT_PROFILE_ID) ??
+    defaultProfile();
+
+  // Executa a impressão depois que o conteúdo de impressão foi renderizado.
+  useEffect(() => {
+    if (!printJob) return;
+    const done = () => setPrintJob(null);
+    window.addEventListener('afterprint', done, { once: true });
+    const t = setTimeout(() => window.print(), 50);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('afterprint', done);
+    };
+  }, [printJob]);
+
+  const store: Store = {
+    records,
+    recordMap,
+    prefs,
+    profiles,
+    profile,
+    sheetItems,
+    startPosition,
+    reload,
+    saveRecord: async (r) => {
+      await db.saveLabel(r);
+      setRecords((prev) => {
+        const i = prev.findIndex((x) => x.id === r.id);
+        if (i < 0) return [...prev, r];
+        const next = [...prev];
+        next[i] = r;
+        return next;
+      });
+    },
+    removeRecord: async (id) => {
+      await db.deleteLabel(id);
+      setRecords((prev) => prev.filter((r) => r.id !== id));
+      setSheetItems((prev) => prev.filter((i) => i.recordId !== id));
+    },
+    setPrefs: async (p) => {
+      await db.savePreferences(p);
+      setPrefsState(p);
+    },
+    saveProfile: async (p) => {
+      await db.saveProfile(p);
+      setProfiles((prev) => {
+        const i = prev.findIndex((x) => x.id === p.id);
+        if (i < 0) return [...prev, p];
+        const next = [...prev];
+        next[i] = p;
+        return next;
+      });
+    },
+    setSheetItems,
+    addToSheet: (id, copies = 1) => {
+      setSheetItems((prev) => {
+        const i = prev.findIndex((x) => x.recordId === id);
+        if (i >= 0) {
+          const next = [...prev];
+          next[i] = { ...next[i], copies: next[i].copies + copies };
+          return next;
+        }
+        return [...prev, { recordId: id, copies }];
+      });
+    },
+    setStartPosition,
+    print: (job) => setPrintJob(job),
+    notify: setToast,
+    go,
+  };
+
+  const sheets = useMemo(
+    () => paginate(sheetItems, recordMap, profile.columns * profile.rows, startPosition),
+    [sheetItems, recordMap, profile, startPosition],
+  );
+
+  return (
+    <>
+      <div className="app" data-printing={printJob ? printJob.kind : undefined}>
+        {route === 'welcome' ? (
+          <Welcome onEnter={() => go('repository')} />
+        ) : (
+          <Shell route={route} go={go} sheetCount={sheetItems.length}>
+            {dbError && (
+              <div className="alert alert-error" role="alert">
+                <strong>Não foi possível abrir o armazenamento local.</strong> {dbError} Verifique se o navegador
+                não está em modo privativo ou com o armazenamento de sites bloqueado.
+              </div>
+            )}
+            {!loaded ? (
+              <p className="muted">Carregando o repositório…</p>
+            ) : route === 'repository' ? (
+              <Repository store={store} />
+            ) : route === 'builder' ? (
+              <Builder store={store} sheets={sheets} />
+            ) : (
+              <Settings store={store} />
+            )}
+          </Shell>
+        )}
+        <div className="toast" role="status" aria-live="polite">
+          {toast && <div className="toast-msg">{toast}</div>}
+        </div>
+      </div>
+      <PrintRoot job={printJob} profile={profile} sheets={sheets} />
+    </>
+  );
+}
+
+function Shell({
+  route,
+  go,
+  sheetCount,
+  children,
+}: {
+  route: Route;
+  go: (r: Route) => void;
+  sheetCount: number;
+  children: ReactNode;
+}) {
+  const link = (r: Route, label: string, extra?: ReactNode) => (
+    <a
+      href={r === 'repository' ? '/repositorio' : r === 'builder' ? '/montar' : '/configuracoes'}
+      className={`nav-link${route === r ? ' active' : ''}`}
+      aria-current={route === r ? 'page' : undefined}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        go(r);
+      }}
+    >
+      {label}
+      {extra}
+    </a>
+  );
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <a
+          href="/"
+          className="brand"
+          onClick={(e) => {
+            e.preventDefault();
+            go('welcome');
+          }}
+        >
+          <img src="/brand/samvac-logo.png" alt="SAMVAC — página inicial" className="brand-logo" />
+          <span className="brand-sub">Etiquetas de Vacinação</span>
+        </a>
+        <nav className="nav" aria-label="Navegação principal">
+          {link('repository', 'Repositório')}
+          {link(
+            'builder',
+            'Montar folha',
+            sheetCount > 0 ? (
+              <span className="badge" aria-label={`${sheetCount} modelos na folha`}>
+                {sheetCount}
+              </span>
+            ) : null,
+          )}
+          {link('settings', 'Configurações de impressão')}
+        </nav>
+      </header>
+      <main className="main" id="conteudo">
+        {children}
+      </main>
+      <footer className="footer">
+        SAMVAC — em homenagem a Samara. Os dados ficam somente neste navegador.
+      </footer>
+    </div>
+  );
+}

@@ -1,0 +1,18 @@
+node_modules/
+dist/
+*.local
+.DS_Store
+Thumbs.db
+
+# Cadastros reais e backups ficam fora do Git
+*backup*.json
+samvac-*.json
+backups/
+
+# Fotos, vídeos e arquivos de referência da pasta do proprietário
+*.jpg
+*.jpeg
+*.mov
+*.mp4
+/Logótipo*.png
+/Imagem*

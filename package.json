@@ -1,0 +1,24 @@
+{
+  "name": "samvac",
+  "private": true,
+  "version": "1.0.0",
+  "description": "SAMVAC — Etiquetas de Vacinação. Cadastro local e impressão de etiquetas adesivas de vacinas e lotes.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^8.0.0"
+  }
+}

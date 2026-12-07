@@ -1,0 +1,12 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Rotas do aplicativo (/repositorio, /montar, /configuracoes) abrem pelo endereço direto.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
