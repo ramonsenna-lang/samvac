@@ -8,7 +8,8 @@ import { Label } from './Label';
 import { Combobox } from './Combobox';
 import type { ComboOption } from './Combobox';
 import type { OptionKind } from '../lib/options';
-import { optionKey, sortOptions } from '../lib/options';
+import { isActive, optionKey, sortOptions } from '../lib/options';
+import { ALL_CATEGORIES, ALL_LABEL, CATEGORIES, categoryLabel } from '../lib/catalog';
 
 type FormState = { kind: 'new' | 'edit'; id?: string; draft: LabelDraft; title: string } | null;
 
@@ -176,7 +177,7 @@ export function Repository({ store }: { store: Store }) {
                     Novo lote
                   </button>
                   <button type="button" className="btn btn-sm" onClick={() => openEdit(r)}>
-                    Editar
+                    Editar etiqueta
                   </button>
                   <button type="button" className="btn btn-sm" onClick={() => openDuplicate(r)}>
                     Duplicar
@@ -250,9 +251,38 @@ function LabelForm({
   const set = (k: keyof LabelDraft) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value });
   const setVal = (k: 'vaccine' | 'lab' | 'unit') => (v: string) => setD((prev) => ({ ...prev, [k]: v }));
 
+  // Só opções ativas entram nas sugestões; desativadas ficam guardadas para o histórico.
   const byKind = (kind: OptionKind): ComboOption[] =>
-    sortOptions(store.options.filter((o) => o.kind === kind)).map((o) => ({ value: o.value }));
-  const vaccineOptions = useMemo(() => byKind('vaccine'), [store.options]); // eslint-disable-line
+    sortOptions(store.options.filter((o) => o.kind === kind && isActive(o))).map((o) => ({ value: o.value }));
+  const [category, setCategory] = useState<string>(ALL_CATEGORIES);
+  const allVaccines = useMemo(
+    () =>
+      sortOptions(store.options.filter((o) => o.kind === 'vaccine' && isActive(o))).map((o) => ({
+        value: o.value,
+        aliases: o.aliases,
+        categories: o.categories ?? [],
+        notes: o.categoryNotes ?? {},
+      })),
+    [store.options],
+  );
+  const vaccineOptions: ComboOption[] = useMemo(
+    () =>
+      allVaccines
+        .filter((o) => category === ALL_CATEGORIES || o.categories.includes(category))
+        .map((o) => ({
+          value: o.value,
+          aliases: o.aliases,
+          detail:
+            category === ALL_CATEGORIES
+              ? Object.values(o.notes).length
+                ? Object.entries(o.notes)
+                    .map(([c, n]) => `${categoryLabel(c)}: ${n}`)
+                    .join(' · ')
+                : undefined
+              : o.notes[category],
+        })),
+    [allVaccines, category],
+  );
   const unitOptions = useMemo(() => byKind('unit'), [store.options]); // eslint-disable-line
   // Laboratórios: os já usados com a vacina escolhida aparecem primeiro (somente opções da lista).
   const labOptions = useMemo(() => {
@@ -268,7 +298,8 @@ function LabelForm({
     ];
   }, [store.options, store.records, d.vaccine]); // eslint-disable-line
   const saveOpt = (kind: OptionKind) => async (v: string) => {
-    const { created, option } = await store.addOption(kind, v);
+    const extra = kind === 'vaccine' && category !== ALL_CATEGORIES ? { categories: [category] } : undefined;
+    const { created, option } = await store.addOption(kind, v, extra);
     if (!created) store.notify(`“${option.value}” já estava nas opções.`);
   };
 
@@ -288,7 +319,28 @@ function LabelForm({
             value={d.vaccine}
             onChange={setVal('vaccine')}
             options={vaccineOptions}
+            knownOptions={allVaccines}
             onSaveOption={saveOpt('vaccine')}
+            saveLabel="Salvar no catálogo"
+            toolbar={
+              <div className="cat-filter" role="group" aria-label="Filtrar vacinas por público">
+                {[{ id: ALL_CATEGORIES, label: ALL_LABEL }, ...CATEGORIES].map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`chip${category === c.id ? ' active' : ''}`}
+                    aria-pressed={category === c.id}
+                    onClick={() => {
+                      setCategory(c.id);
+                      firstRef.current?.focus();
+                      firstRef.current?.click();
+                    }}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            }
             inputRef={firstRef}
             invalid={touched && missingVaccine}
             describedBy={touched && missingVaccine ? 'e-vaccine' : undefined}

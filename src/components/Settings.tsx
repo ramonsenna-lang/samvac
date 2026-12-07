@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Store } from '../App';
 import type { PrintProfile } from '../lib/types';
-import { DEFAULT_UNIT } from '../lib/types';
 import { checkGrid, defaultProfile, DEFAULT_PROFILE_ID, fmt } from '../lib/profiles';
 import { buildBackup, downloadBackup, importBackup, parseBackup } from '../lib/backup';
 import { PrintHelp } from './PrintHelp';
 import { AuxLists } from './AuxLists';
+import { Combobox } from './Combobox';
+import { cleanValue, isActive, sortOptions } from '../lib/options';
 
 type NumKey = 'marginTop' | 'marginLeft' | 'gapX' | 'gapY' | 'offsetX' | 'offsetY';
 
@@ -207,23 +208,40 @@ function toTexts(p: PrintProfile): Record<NumKey, string> {
 function DefaultUnit({ store }: { store: Store }) {
   const [unit, setUnit] = useState(store.prefs.defaultUnit);
   useEffect(() => setUnit(store.prefs.defaultUnit), [store.prefs.defaultUnit]);
+  const unitOptions = sortOptions(store.options.filter((o) => o.kind === 'unit' && isActive(o))).map((o) => ({
+    value: o.value,
+  }));
   const save = async () => {
-    await store.setPrefs({ ...store.prefs, defaultUnit: unit.trim() || DEFAULT_UNIT });
-    store.notify('Unidade padrão atualizada para novos registros.');
+    await store.setPrefs({ ...store.prefs, defaultUnit: cleanValue(unit) });
+    store.notify(cleanValue(unit) ? 'Unidade padrão atualizada para novos registros.' : 'Unidade padrão removida.');
   };
   return (
     <section className="panel" aria-labelledby="unidade-title">
       <h2 id="unidade-title">Unidade padrão</h2>
-      <div className="field">
-        <label htmlFor="default-unit">Unidade de saúde sugerida em novos registros</label>
-        <input id="default-unit" value={unit} onChange={(e) => setUnit(e.target.value)} />
-        <p className="hint">Registros já salvos não mudam. Cada registro pode ter sua própria unidade.</p>
-      </div>
+      {!store.prefs.defaultUnit && (
+        <p className="alert alert-warn">Nenhuma unidade padrão definida. Escolha uma para preencher novos registros.</p>
+      )}
+      <Combobox
+        id="default-unit"
+        label="Unidade de saúde sugerida em novos registros"
+        noun="unidade de saúde"
+        value={unit}
+        onChange={setUnit}
+        options={unitOptions}
+        onSaveOption={async (v) => {
+          await store.addOption('unit', v);
+        }}
+        describedBy="default-unit-h"
+      />
+      <p className="hint" id="default-unit-h">
+        Registros já salvos não mudam. Cada registro pode ter sua própria unidade. Deixe em branco para não sugerir
+        unidade.
+      </p>
       <button
         type="button"
         className="btn btn-primary"
         onClick={save}
-        disabled={unit.trim() === store.prefs.defaultUnit}
+        disabled={cleanValue(unit) === store.prefs.defaultUnit}
       >
         Salvar unidade padrão
       </button>

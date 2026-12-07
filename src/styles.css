@@ -721,6 +721,9 @@ fieldset {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 1.5rem;
 }
+.fields {
+  min-width: 0;
+}
 .color-options {
   display: flex;
   flex-wrap: wrap;
@@ -1245,6 +1248,117 @@ button.cell-empty:hover {
   width: 100%;
 }
 
+/* ---------- Catálogo de vacinas ---------- */
+.cat-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.1rem 0 0.5rem;
+}
+.chip {
+  border: 1.5px solid var(--borda);
+  background: #fff;
+  color: var(--petroleo-escuro);
+  border-radius: 999px;
+  padding: 0.25rem 0.7rem;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 32px;
+}
+.chip:hover {
+  background: var(--jade-claro);
+}
+.chip.active {
+  background: var(--petroleo);
+  border-color: var(--petroleo);
+  color: #fff;
+}
+.combo-opt-alias {
+  color: var(--texto-suave);
+  font-size: 0.85rem;
+}
+.combo-opt-detail {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--aviso);
+  font-weight: 600;
+}
+.catalog-source {
+  font-size: 0.9rem;
+  background: var(--fundo);
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+}
+.catalog-source a {
+  color: var(--petroleo);
+  font-weight: 700;
+}
+.check-sm {
+  font-weight: 500;
+  margin: 0.25rem 0;
+  font-size: 0.95rem;
+}
+.check-sm input {
+  width: 18px;
+  height: 18px;
+}
+.cat-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0 1rem;
+}
+.aux-items-wide {
+  columns: 1;
+}
+.aux-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.3rem;
+}
+.cat-tag {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--jade-claro);
+  color: var(--petroleo-escuro);
+}
+.cat-tag-none {
+  background: #eef1f0;
+  color: var(--texto-suave);
+}
+.aux-aliases {
+  font-weight: 400;
+  color: var(--texto-suave);
+  font-size: 0.9rem;
+}
+.aux-inactive .aux-value {
+  color: var(--texto-suave);
+  text-decoration: line-through;
+}
+.tag-off {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.4em;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: #eef1f0;
+  color: #4a5553;
+  text-decoration: none;
+}
+.aux-item-edit {
+  display: block;
+  background: var(--fundo);
+  padding: 0.75rem;
+  border-radius: 8px;
+}
+.aux-edit-form .field {
+  margin-bottom: 0.6rem;
+}
 /* ---------- Responsivo ---------- */
 @media (max-width: 1000px) {
   .builder,
@@ -1268,14 +1382,14 @@ button.cell-empty:hover {
 @media (max-width: 720px) {
   .form-grid,
   .mm-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .form-preview {
     position: static;
     order: -1;
   }
   .zoom-4 {
-    zoom: 2.2;
+    zoom: 1.9;
   }
   .brand-sub {
     display: none;

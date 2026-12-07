@@ -1,11 +1,15 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
-import { cleanValue, optionKey } from '../lib/options';
+import { cleanValue, optionKey, searchKeys } from '../lib/options';
 
 export interface ComboOption {
   value: string;
   /** Rótulo de grupo (ex.: "Já usados com esta vacina"). Opções do mesmo grupo vêm juntas. */
   group?: string;
+  /** Siglas e nomes alternativos: entram na pesquisa e aparecem discretamente na lista. */
+  aliases?: string[];
+  /** Observação mostrada só na lista (ex.: "Situações excepcionais"). */
+  detail?: string;
 }
 
 interface Props {
@@ -18,6 +22,12 @@ interface Props {
   noun: string;
   /** Salva o valor digitado nas opções para próximos cadastros. */
   onSaveOption?: (v: string) => Promise<void>;
+  /** Texto do botão de salvar. */
+  saveLabel?: string;
+  /** Todas as opções conhecidas, para saber se o valor é novo (padrão: options). */
+  knownOptions?: ComboOption[];
+  /** Conteúdo entre o rótulo e a caixa (ex.: filtro por público). */
+  toolbar?: ReactNode;
   inputRef?: Ref<HTMLInputElement>;
   invalid?: boolean;
   describedBy?: string;
@@ -33,6 +43,9 @@ export function Combobox({
   options,
   noun,
   onSaveOption,
+  saveLabel = 'Salvar para próximos cadastros',
+  knownOptions,
+  toolbar,
   inputRef,
   invalid,
   describedBy,
@@ -50,11 +63,14 @@ export function Combobox({
   const key = optionKey(value);
   const filtered = useMemo(() => {
     if (!filterOn || !key) return options;
-    return options.filter((o) => optionKey(o.value).includes(key));
+    return options.filter((o) => searchKeys(o).some((k) => k.includes(key)));
   }, [options, key, filterOn]);
-  const exact = options.find((o) => optionKey(o.value) === key);
-  const isNew = !!cleanValue(value) && !exact;
-  const otherSpelling = exact && exact.value !== cleanValue(value) ? exact.value : null;
+  const known = knownOptions ?? options;
+  const exact = known.find((o) => optionKey(o.value) === key);
+  const byAlias = exact || !key ? undefined : known.find((o) => searchKeys(o).includes(key));
+  const isNew = !!cleanValue(value) && !exact && !byAlias;
+  const otherSpelling =
+    exact && exact.value !== cleanValue(value) ? exact.value : byAlias ? byAlias.value : null;
 
   const choose = (v: string) => {
     onChange(v);
@@ -93,6 +109,7 @@ export function Combobox({
       await onSaveOption(cleanValue(value));
       onChange(cleanValue(value));
       setSavedMsg(`“${cleanValue(value)}” salvo para próximos cadastros.`);
+      setOpen(false);
     } finally {
       setSaving(false);
     }
@@ -110,6 +127,7 @@ export function Combobox({
       }}
     >
       <label htmlFor={id}>{label}</label>
+      {toolbar}
       <div className="combo-box">
         <input
           id={id}
@@ -170,7 +188,11 @@ export function Combobox({
                   onClick={() => choose(o.value)}
                   onMouseEnter={() => setActive(i)}
                 >
-                  {o.value}
+                  <span className="combo-opt-name">{o.value}</span>
+                  {o.aliases && o.aliases.length > 0 && (
+                    <span className="combo-opt-alias"> · {o.aliases.join(' · ')}</span>
+                  )}
+                  {o.detail && <span className="combo-opt-detail">{o.detail}</span>}
                 </li>,
               ];
             })}
@@ -185,13 +207,15 @@ export function Combobox({
             <span className="hint">Valor novo: será usado só nesta etiqueta.</span>
             {onSaveOption && (
               <button type="button" className="btn btn-sm" onClick={save} disabled={saving}>
-                Salvar para próximos cadastros
+                {saveLabel}
               </button>
             )}
           </div>
         ) : otherSpelling ? (
           <div className="combo-new">
-            <span className="hint">Já existe nas opções como “{otherSpelling}”.</span>
+            <span className="hint">
+              {byAlias ? `Corresponde a “${otherSpelling}”.` : `Já existe nas opções como “${otherSpelling}”.`}
+            </span>
             <button type="button" className="btn btn-sm" onClick={() => choose(otherSpelling)}>
               Usar “{otherSpelling}”
             </button>

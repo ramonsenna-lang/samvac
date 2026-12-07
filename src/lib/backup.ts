@@ -1,16 +1,24 @@
 import type { LabelRecord, Preferences, PrintProfile } from './types';
 import { colorHex, newId, normalizeDraft, sameContent } from './types';
-import { writeImport } from './db';
+import { getDeletedOptionKeys, writeImport } from './db';
 import type { OptionItem, OptionKind } from './options';
-import { cleanValue, findOption, makeOption, optionsFromLabels } from './options';
+import { cleanValue, findOption, makeOption, optionsFromLabels, tombstoneOf } from './options';
 
 export const BACKUP_FORMAT = 'samvac-backup';
-/** v1: etiquetas, preferências e perfis. v2: + cadastros auxiliares (options). */
-export const BACKUP_VERSION = 2;
+/**
+ * v1: etiquetas, preferências e perfis. v2: + cadastros auxiliares (options).
+ * v3: + catálogo de vacinas (catalogId, siglas, categorias, observações, ativa/desativada).
+ */
+export const BACKUP_VERSION = 3;
 
 export interface BackupOption {
   kind: OptionKind;
   value: string;
+  catalogId?: string;
+  aliases?: string[];
+  categories?: string[];
+  categoryNotes?: Record<string, string>;
+  active?: boolean;
 }
 
 export interface BackupFile {
@@ -36,7 +44,15 @@ export function buildBackup(
     labels,
     preferences,
     printProfiles: profiles,
-    options: options.map((o) => ({ kind: o.kind, value: o.value })),
+    options: options.map((o) => ({
+      kind: o.kind,
+      value: o.value,
+      ...(o.catalogId ? { catalogId: o.catalogId } : {}),
+      ...(o.aliases?.length ? { aliases: o.aliases } : {}),
+      ...(o.categories?.length ? { categories: o.categories } : {}),
+      ...(o.categoryNotes && Object.keys(o.categoryNotes).length ? { categoryNotes: o.categoryNotes } : {}),
+      ...(o.active === false ? { active: false } : {}),
+    })),
   };
 }
 
@@ -137,7 +153,23 @@ export function parseBackup(text: string): BackupFile {
       const r = x as Record<string, unknown>;
       if (!r || typeof r !== 'object' || !['vaccine', 'lab', 'unit'].includes(r.kind as string) || !isStr(r.value))
         throw new Error(`Cadastro auxiliar ${i + 1}: registro inválido.`);
-      if (cleanValue(r.value)) options.push({ kind: r.kind as OptionKind, value: cleanValue(r.value) });
+      const strList = (v: unknown) => Array.isArray(v) && v.every(isStr);
+      if (r.aliases !== undefined && !strList(r.aliases)) throw new Error(`Cadastro auxiliar ${i + 1}: siglas inválidas.`);
+      if (r.categories !== undefined && !strList(r.categories))
+        throw new Error(`Cadastro auxiliar ${i + 1}: categorias inválidas.`);
+      if (r.catalogId !== undefined && !isStr(r.catalogId)) throw new Error(`Cadastro auxiliar ${i + 1}: identificador inválido.`);
+      if (r.categoryNotes !== undefined && (typeof r.categoryNotes !== 'object' || r.categoryNotes === null || !Object.values(r.categoryNotes).every(isStr)))
+        throw new Error(`Cadastro auxiliar ${i + 1}: observações inválidas.`);
+      if (cleanValue(r.value))
+        options.push({
+          kind: r.kind as OptionKind,
+          value: cleanValue(r.value),
+          catalogId: r.catalogId as string | undefined,
+          aliases: r.aliases as string[] | undefined,
+          categories: r.categories as string[] | undefined,
+          categoryNotes: r.categoryNotes as Record<string, string> | undefined,
+          active: r.active === false ? false : undefined,
+        });
     });
   }
 
@@ -223,12 +255,22 @@ export async function importBackup(
     const all = [...current.options];
     optionsToWrite = [];
     for (const bo of backup.options) {
+      // Nunca sobrescreve: vacina do catálogo já presente (mesmo identificador) ou mesmo nome é mantida como está.
+      if (bo.catalogId && all.some((x) => x.catalogId === bo.catalogId)) continue;
       if (findOption(all, bo.kind, bo.value)) continue;
-      const o = makeOption(bo.kind, bo.value);
+      const o: OptionItem = { ...makeOption(bo.kind, bo.value) };
+      if (bo.catalogId) o.catalogId = bo.catalogId;
+      if (bo.aliases?.length) o.aliases = bo.aliases;
+      if (bo.categories?.length) o.categories = bo.categories;
+      if (bo.categoryNotes) o.categoryNotes = bo.categoryNotes;
+      if (bo.active === false) o.active = false;
       all.push(o);
       optionsToWrite.push(o);
     }
   }
+  // Opções excluídas pela usuária não voltam por importação.
+  const deleted = await getDeletedOptionKeys();
+  optionsToWrite = optionsToWrite.filter((o) => !deleted.has(tombstoneOf(o.kind, o.value)));
   result.optionsAdded = optionsToWrite.length;
 
   await writeImport(toWrite, profilesToWrite, null, optionsToWrite);

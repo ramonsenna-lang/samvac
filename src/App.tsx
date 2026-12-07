@@ -5,7 +5,7 @@ import * as db from './lib/db';
 import { defaultProfile, DEFAULT_PROFILE_ID } from './lib/profiles';
 import { paginate } from './lib/layout';
 import type { OptionItem, OptionKind } from './lib/options';
-import { cleanValue, findOption, makeOption, optionKey } from './lib/options';
+import { cleanValue, findOption, makeOption, optionKey, tombstoneOf } from './lib/options';
 import { useRoute } from './lib/router';
 import type { Route } from './lib/router';
 import { Welcome } from './components/Welcome';
@@ -17,13 +17,19 @@ import type { PrintJob } from './components/PrintRoot';
 
 const SHEET_KEY = 'samvac.sheet';
 
+export type OptionPatch = Partial<Pick<OptionItem, 'value' | 'aliases' | 'categories' | 'active'>>;
+
 export interface Store {
   records: LabelRecord[];
   options: OptionItem[];
   /** Salva uma opção nova; se já existir (ignorando maiúsculas, acentos e espaços), devolve a existente. */
-  addOption: (kind: OptionKind, value: string) => Promise<{ option: OptionItem; created: boolean }>;
-  /** Devolve mensagem de erro, ou null se deu certo. */
-  renameOption: (id: string, value: string) => Promise<string | null>;
+  addOption: (
+    kind: OptionKind,
+    value: string,
+    extra?: Pick<OptionItem, 'categories'>,
+  ) => Promise<{ option: OptionItem; created: boolean }>;
+  /** Altera nome, siglas, categorias ou estado (ativa/desativada). Devolve mensagem de erro, ou null. */
+  updateOption: (id: string, patch: OptionPatch) => Promise<string | null>;
   removeOption: (id: string) => Promise<void>;
   recordMap: Map<string, LabelRecord>;
   prefs: Preferences;
@@ -125,30 +131,52 @@ export function App() {
   const store: Store = {
     records,
     options,
-    addOption: async (kind, value) => {
+    addOption: async (kind, value, extra) => {
       const existing = findOption(options, kind, value);
-      if (existing) return { option: existing, created: false };
-      const o = makeOption(kind, value);
+      if (existing) {
+        if (existing.active === false) {
+          const re = { ...existing, active: true, updatedAt: new Date().toISOString() };
+          await db.saveOption(re);
+          setOptions((prev) => prev.map((o) => (o.id === re.id ? re : o)));
+          return { option: re, created: true };
+        }
+        return { option: existing, created: false };
+      }
+      const o = { ...makeOption(kind, value), ...(extra ?? {}) };
       await db.saveOption(o);
+      await db.setOptionDeleted(tombstoneOf(kind, o.value), false);
       setOptions((prev) => [...prev, o]);
       return { option: o, created: true };
     },
-    renameOption: async (id, value) => {
-      const v = cleanValue(value);
+    updateOption: async (id, patch) => {
       const cur = options.find((o) => o.id === id);
       if (!cur) return 'Opção não encontrada.';
-      if (!v) return 'Digite um nome.';
-      const k = optionKey(v);
-      if (options.some((o) => o.id !== id && o.kind === cur.kind && o.key === k))
-        return 'Já existe uma opção com esse nome (sem contar maiúsculas, acentos e espaços).';
-      const next = { ...cur, value: v, key: k, updatedAt: new Date().toISOString() };
+      const next: OptionItem = { ...cur, ...patch, updatedAt: new Date().toISOString() };
+      if (patch.value !== undefined) {
+        const v = cleanValue(patch.value);
+        if (!v) return 'Digite um nome.';
+        const k = optionKey(v);
+        const dup = options.find((o) => o.id !== id && o.kind === cur.kind && o.key === k);
+        if (dup)
+          return `Já existe “${dup.value}” nesta lista${dup.active === false ? ' (desativada)' : ''}. Use a opção existente; nenhuma duplicata foi criada.`;
+        next.value = v;
+        next.key = k;
+      }
       await db.saveOption(next);
       setOptions((prev) => prev.map((o) => (o.id === id ? next : o)));
       return null;
-    },
-    removeOption: async (id) => {
+    },    removeOption: async (id) => {
+      const cur = options.find((o) => o.id === id);
       await db.deleteOption(id);
+      if (cur) await db.setOptionDeleted(tombstoneOf(cur.kind, cur.value), true);
       setOptions((prev) => prev.filter((o) => o.id !== id));
+      // Unidade excluída que era a padrão: limpa a preferência para a usuária escolher outra.
+      if (cur?.kind === 'unit' && optionKey(prefs.defaultUnit) === cur.key) {
+        const next = { ...prefs, defaultUnit: '' };
+        await db.savePreferences(next);
+        setPrefsState(next);
+        setToast(`“${cur.value}” era a unidade padrão. Escolha outra em Unidade padrão.`);
+      }
     },
     recordMap,
     prefs,

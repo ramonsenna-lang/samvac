@@ -74,25 +74,40 @@ O esquema tem versão (`DB_VERSION` em `src/lib/db.ts`). Uma mudança futura dev
 
 ### Cadastros auxiliares
 
-Em **Configurações → Cadastros auxiliares** ficam três listas independentes de sugestões: **Vacinas**, **Laboratórios** e **Unidades de saúde**. É possível adicionar, editar e remover opções.
+Em **Configurações → Cadastros auxiliares** ficam três abas independentes: **Vacinas**, **Laboratórios** e **Unidades de saúde**.
 
-- Na atualização para a versão 2 (ou numa instalação nova), as listas são preenchidas uma vez com os nomes já usados nas etiquetas salvas, com `UBS 1 - Guará` e com a unidade padrão configurada.
-- No formulário **Nova etiqueta**, os campos Nome da vacina, Laboratório e Unidade de saúde são caixas de seleção pesquisáveis com digitação livre. Um valor novo vale só para aquela etiqueta, a menos que se clique em **Salvar para próximos cadastros**.
-- Ao escolher uma vacina, os laboratórios já usados com ela aparecem primeiro na lista.
+- Na atualização para a versão 2 do banco (ou numa instalação nova), as listas são preenchidas uma vez com os nomes já usados nas etiquetas salvas, com `UBS 1 - Guará` e com a unidade padrão configurada.
+- No formulário **Nova etiqueta**, os campos Nome da vacina, Laboratório e Unidade de saúde são caixas de seleção pesquisáveis com digitação livre. Um valor novo vale só para aquela etiqueta, a menos que se clique em **Salvar no catálogo** (vacinas) ou **Salvar para próximos cadastros** (laboratórios e unidades). Esse valor pode ser corrigido depois em **Editar etiqueta**, no Repositório.
+- Ao escolher uma vacina, os laboratórios já usados com ela aparecem primeiro. Selecionar uma vacina preenche só o nome.
 - Opções que diferem só por maiúsculas, acentos ou espaços não são duplicadas. A grafia escolhida é a que vai para a impressão.
-- Editar ou remover uma opção muda só as sugestões. As etiquetas salvas mantêm o texto gravado.
+- **Editar** mantém o identificador da opção e atualiza o nome na pesquisa. Se já houver uma opção com o mesmo nome, ela é mostrada e a duplicata é bloqueada. Para vacinas, também é possível ajustar siglas e categorias.
+- **Excluir** (opções criadas pela usuária) pede confirmação com o nome. A opção excluída não volta ao recarregar e não é recriada a partir de etiquetas antigas nem de backups importados. Salvar de novo o mesmo nome desfaz a exclusão.
+- Se a unidade excluída for a unidade padrão, a preferência é limpa e outra pode ser escolhida em **Unidade padrão**.
+- **Desativar** tira a opção das sugestões, mas a mantém guardada (pode ser reativada). As vacinas do catálogo inicial podem ser editadas e desativadas, mas não excluídas.
+- Editar, desativar ou excluir uma opção muda só as sugestões para os próximos cadastros. As etiquetas salvas mantêm o texto gravado.
+
+### Catálogo inicial de vacinas
+
+Referência: [Calendário Nacional de Vacinação 2026 — Ministério da Saúde](https://www.gov.br/saude/pt-br/vacinacao/calendario). O catálogo fica em `src/lib/catalog.ts`.
+
+- São 22 vacinas, cada uma com identificador estável, nome exibido (o texto que sai na etiqueta), siglas ou nomes alternativos para a pesquisa e uma ou mais categorias.
+- Categorias (público): Recém-nascido, Criança, Adolescente e jovem, Adulto, Gestante, Pessoa idosa, Grupos e situações especiais. **Geral / Todas** mostra o catálogo completo, incluindo as vacinas cadastradas sem categoria. Uma vacina aparece em vários filtros sem se repetir em Geral.
+- A pesquisa aceita nome, sigla ou nome alternativo, com ou sem acento. Exemplos: “gripe” encontra Influenza, “catapora” encontra Varicela e “VIP” encontra Poliomielite inativada.
+- VPC10 e VPC20 são entradas distintas, assim como DTP, dT e dTpa.
+- A carga é idempotente: acontece uma vez por versão do catálogo (`CATALOG_VERSION`). Opções adicionadas, editadas ou desativadas pela usuária são preservadas. Uma opção existente é reaproveitada quando o nome coincide, ou quando ela é exatamente a sigla (por exemplo, “dTpa”) e não há dúvida. Em caso de dúvida, as entradas ficam separadas.
+- As categorias e observações (como “Situações excepcionais”) servem só para organizar a busca. Não há cálculo de doses, recomendação individual nem bloqueio de cadastro, e nada disso sai na etiqueta.
 
 ### Backup
 
 Em **Configurações de impressão → Dados e backup**:
 
-- **Exportar backup** baixa um arquivo `samvac-backup-AAAA-MM-DD-HH-MM.json` com etiquetas, preferências, perfis de impressão e cadastros auxiliares, no formato `samvac-backup`, versão 2.
+- **Exportar backup** baixa um arquivo `samvac-backup-AAAA-MM-DD-HH-MM.json` com etiquetas, preferências, perfis de impressão e cadastros auxiliares (com o catálogo, siglas, categorias e opções desativadas), no formato `samvac-backup`, versão 3. Backups das versões 1 e 2 continuam sendo aceitos.
 - **Importar backup** valida o arquivo inteiro antes de gravar. Se algo estiver inválido, nada é gravado.
   - Registros novos são acrescentados.
   - Duplicatas idênticas são ignoradas.
   - Em conflito (mesmo identificador, conteúdo diferente), o registro existente é preservado e o importado entra como um novo registro.
   - Perfis de impressão existentes mantêm os ajustes atuais.
-  - Cadastros auxiliares novos são acrescentados, sem duplicar. Backups antigos (versão 1), que não têm as listas, têm as sugestões recuperadas dos campos das etiquetas.
+  - Cadastros auxiliares novos são acrescentados, sem duplicar e sem sobrescrever os existentes. Opções excluídas não voltam. Backups antigos (versão 1), que não têm as listas, têm as sugestões recuperadas dos campos das etiquetas.
   - O resultado da importação aparece na tela.
 
 Cadastros reais e arquivos de backup não devem ir para o Git. O `.gitignore` já exclui `*backup*.json`.

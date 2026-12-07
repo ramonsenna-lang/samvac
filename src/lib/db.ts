@@ -3,6 +3,7 @@ import { DEFAULT_UNIT } from './types';
 import { DEFAULT_PROFILE_ID, defaultProfile } from './profiles';
 import type { OptionItem } from './options';
 import { optionsFromLabels } from './options';
+import { CATALOG_VERSION, mergeCatalog } from './catalog';
 
 /**
  * Banco local (IndexedDB) do SAMVAC.
@@ -162,7 +163,38 @@ export async function writeImport(
  * Lista os cadastros auxiliares. Na primeira vez (instalação nova ou atualização da v1),
  * preenche as listas com os nomes já usados nas etiquetas salvas e com a unidade padrão.
  */
+let optionsInit: Promise<unknown> | null = null;
+
 export async function listOptions(): Promise<OptionItem[]> {
+  // Uma única preparação por carregamento da página (evita carga duplicada com chamadas simultâneas).
+  if (!optionsInit) optionsInit = seedOptionsFromLabels().then(applyCatalog);
+  try {
+    await optionsInit;
+  } catch (e) {
+    optionsInit = null;
+    throw e;
+  }
+  return getAll<OptionItem>(OPTIONS);
+}
+
+/** Carrega o catálogo inicial de vacinas uma única vez por versão do catálogo (idempotente). */
+async function applyCatalog(current: OptionItem[]): Promise<OptionItem[]> {
+  const db = await openDb();
+  const row = (await reqToPromise(db.transaction(SETTINGS, 'readonly').objectStore(SETTINGS).get('catalogVersion'))) as
+    | { value: number }
+    | undefined;
+  if ((row?.value ?? 0) >= CATALOG_VERSION) return current;
+  const changes = mergeCatalog(current);
+  const tx = db.transaction([OPTIONS, SETTINGS], 'readwrite');
+  for (const o of changes) tx.objectStore(OPTIONS).put(o);
+  tx.objectStore(SETTINGS).put({ key: 'catalogVersion', value: CATALOG_VERSION });
+  await txDone(tx);
+  const byId = new Map(current.map((o) => [o.id, o]));
+  for (const o of changes) byId.set(o.id, o);
+  return [...byId.values()];
+}
+
+async function seedOptionsFromLabels(): Promise<OptionItem[]> {
   const db = await openDb();
   const seeded = await reqToPromise(db.transaction(SETTINGS, 'readonly').objectStore(SETTINGS).get('optionsSeeded'));
   const current = await getAll<OptionItem>(OPTIONS);
@@ -192,4 +224,23 @@ export async function deleteOption(id: string): Promise<void> {
   const tx = db.transaction(OPTIONS, 'readwrite');
   tx.objectStore(OPTIONS).delete(id);
   await txDone(tx);
+}
+/**
+ * Opções excluídas pela usuária ("tipo:chave"). Elas não são recriadas automaticamente
+ * a partir de etiquetas antigas nem de backups importados. Salvar de novo o mesmo nome desfaz a exclusão.
+ */
+export async function getDeletedOptionKeys(): Promise<Set<string>> {
+  const db = await openDb();
+  const row = (await reqToPromise(db.transaction(SETTINGS, 'readonly').objectStore(SETTINGS).get('deletedOptions'))) as
+    | { value: string[] }
+    | undefined;
+  return new Set(row?.value ?? []);
+}
+
+export async function setOptionDeleted(tombstone: string, deleted: boolean): Promise<void> {
+  const set = await getDeletedOptionKeys();
+  if (deleted === set.has(tombstone)) return;
+  if (deleted) set.add(tombstone);
+  else set.delete(tombstone);
+  await put(SETTINGS, { key: 'deletedOptions', value: [...set] });
 }

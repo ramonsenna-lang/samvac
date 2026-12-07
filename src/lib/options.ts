@@ -16,6 +16,39 @@ export interface OptionItem {
   key: string;
   createdAt: string;
   updatedAt: string;
+  /** Identificador estável de uma vacina do catálogo inicial (ausente em opções criadas pela usuária). */
+  catalogId?: string;
+  /** Siglas e nomes alternativos para a pesquisa (vacinas). */
+  aliases?: string[];
+  /** Públicos do catálogo (vacinas). Vazio = aparece só em "Geral / Todas". */
+  categories?: string[];
+  /** Observação por público, mostrada só nas sugestões. */
+  categoryNotes?: Record<string, string>;
+  /** false = desativada: sai das sugestões, mas continua guardada. Ausente = ativa. */
+  active?: boolean;
+}
+
+export function tombstoneOf(kind: OptionKind, value: string): string {
+  return `${kind}:${optionKey(value)}`;
+}
+
+export function isActive(o: OptionItem): boolean {
+  return o.active !== false;
+}
+
+/** Todas as chaves de pesquisa de uma opção: nome e siglas/nomes alternativos. */
+export function searchKeys(o: Pick<OptionItem, 'value' | 'aliases'>): string[] {
+  return [optionKey(o.value), ...(o.aliases ?? []).map(optionKey)].filter(Boolean);
+}
+
+/** Lê uma lista separada por ponto e vírgula (ou uma por linha), sem repetir. */
+export function parseAliases(text: string): string[] {
+  const out: string[] = [];
+  for (const part of text.split(/[;\n]/)) {
+    const v = cleanValue(part);
+    if (v && !out.some((x) => optionKey(x) === optionKey(v))) out.push(v);
+  }
+  return out;
 }
 
 export const OPTION_KINDS: { kind: OptionKind; label: string; singular: string }[] = [
