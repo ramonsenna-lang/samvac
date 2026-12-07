@@ -4,6 +4,8 @@ import type { LabelRecord, Preferences, PrintProfile, SheetItem } from './lib/ty
 import * as db from './lib/db';
 import { defaultProfile, DEFAULT_PROFILE_ID } from './lib/profiles';
 import { paginate } from './lib/layout';
+import type { OptionItem, OptionKind } from './lib/options';
+import { cleanValue, findOption, makeOption, optionKey } from './lib/options';
 import { useRoute } from './lib/router';
 import type { Route } from './lib/router';
 import { Welcome } from './components/Welcome';
@@ -17,6 +19,12 @@ const SHEET_KEY = 'samvac.sheet';
 
 export interface Store {
   records: LabelRecord[];
+  options: OptionItem[];
+  /** Salva uma opção nova; se já existir (ignorando maiúsculas, acentos e espaços), devolve a existente. */
+  addOption: (kind: OptionKind, value: string) => Promise<{ option: OptionItem; created: boolean }>;
+  /** Devolve mensagem de erro, ou null se deu certo. */
+  renameOption: (id: string, value: string) => Promise<string | null>;
+  removeOption: (id: string) => Promise<void>;
   recordMap: Map<string, LabelRecord>;
   prefs: Preferences;
   profiles: PrintProfile[];
@@ -52,6 +60,7 @@ function loadSheet(): { items: SheetItem[]; start: number } {
 export function App() {
   const [route, go] = useRoute();
   const [records, setRecords] = useState<LabelRecord[]>([]);
+  const [options, setOptions] = useState<OptionItem[]>([]);
   const [prefs, setPrefsState] = useState<Preferences>(db.defaultPreferences());
   const [profiles, setProfiles] = useState<PrintProfile[]>([defaultProfile()]);
   const [loaded, setLoaded] = useState(false);
@@ -63,8 +72,14 @@ export function App() {
 
   const reload = useCallback(async () => {
     try {
-      const [r, p, pr] = await Promise.all([db.listLabels(), db.getPreferences(), db.listProfiles()]);
+      const [r, p, pr, op] = await Promise.all([
+        db.listLabels(),
+        db.getPreferences(),
+        db.listProfiles(),
+        db.listOptions(),
+      ]);
       setRecords(r);
+      setOptions(op);
       setPrefsState(p);
       setProfiles(pr);
       setDbError(null);
@@ -109,6 +124,32 @@ export function App() {
 
   const store: Store = {
     records,
+    options,
+    addOption: async (kind, value) => {
+      const existing = findOption(options, kind, value);
+      if (existing) return { option: existing, created: false };
+      const o = makeOption(kind, value);
+      await db.saveOption(o);
+      setOptions((prev) => [...prev, o]);
+      return { option: o, created: true };
+    },
+    renameOption: async (id, value) => {
+      const v = cleanValue(value);
+      const cur = options.find((o) => o.id === id);
+      if (!cur) return 'Opção não encontrada.';
+      if (!v) return 'Digite um nome.';
+      const k = optionKey(v);
+      if (options.some((o) => o.id !== id && o.kind === cur.kind && o.key === k))
+        return 'Já existe uma opção com esse nome (sem contar maiúsculas, acentos e espaços).';
+      const next = { ...cur, value: v, key: k, updatedAt: new Date().toISOString() };
+      await db.saveOption(next);
+      setOptions((prev) => prev.map((o) => (o.id === id ? next : o)));
+      return null;
+    },
+    removeOption: async (id) => {
+      await db.deleteOption(id);
+      setOptions((prev) => prev.filter((o) => o.id !== id));
+    },
     recordMap,
     prefs,
     profiles,

@@ -1,6 +1,8 @@
 import type { LabelRecord, Preferences, PrintProfile } from './types';
 import { DEFAULT_UNIT } from './types';
 import { DEFAULT_PROFILE_ID, defaultProfile } from './profiles';
+import type { OptionItem } from './options';
+import { optionsFromLabels } from './options';
 
 /**
  * Banco local (IndexedDB) do SAMVAC.
@@ -8,11 +10,12 @@ import { DEFAULT_PROFILE_ID, defaultProfile } from './profiles';
  * existentes, para que uma nova versão publicada no mesmo endereço preserve os cadastros.
  */
 const DB_NAME = 'samvac';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const LABELS = 'labels';
 const PROFILES = 'printProfiles';
 const SETTINGS = 'settings';
+const OPTIONS = 'options';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -23,7 +26,12 @@ function upgrade(db: IDBDatabase, oldVersion: number) {
     db.createObjectStore(PROFILES, { keyPath: 'id' });
     db.createObjectStore(SETTINGS, { keyPath: 'key' });
   }
-  // Próximas versões: `if (oldVersion < 2) { ... }` — somente acréscimos.
+  if (oldVersion < 2) {
+    // v2: cadastros auxiliares (vacinas, laboratórios, unidades). Nada é apagado.
+    const opts = db.createObjectStore(OPTIONS, { keyPath: 'id' });
+    opts.createIndex('kind', 'kind', { unique: false });
+  }
+  // Próximas versões: `if (oldVersion < 3) { ... }` — somente acréscimos.
 }
 
 export function openDb(): Promise<IDBDatabase> {
@@ -132,13 +140,56 @@ export async function savePreferences(p: Preferences): Promise<void> {
 }
 
 /** Grava tudo de uma vez (importação de backup): ou grava todos os itens, ou nenhum. */
-export async function writeImport(labels: LabelRecord[], profiles: PrintProfile[], prefs: Preferences | null) {
+export async function writeImport(
+  labels: LabelRecord[],
+  profiles: PrintProfile[],
+  prefs: Preferences | null,
+  options: OptionItem[] = [],
+) {
   const db = await openDb();
-  const tx = db.transaction([LABELS, PROFILES, SETTINGS], 'readwrite');
+  const tx = db.transaction([LABELS, PROFILES, SETTINGS, OPTIONS], 'readwrite');
+  const os = tx.objectStore(OPTIONS);
+  for (const o of options) os.put(o);
   const ls = tx.objectStore(LABELS);
   for (const l of labels) ls.put(l);
   const ps = tx.objectStore(PROFILES);
   for (const p of profiles) ps.put(p);
   if (prefs) tx.objectStore(SETTINGS).put({ key: 'preferences', value: prefs });
+  await txDone(tx);
+}
+
+/**
+ * Lista os cadastros auxiliares. Na primeira vez (instalação nova ou atualização da v1),
+ * preenche as listas com os nomes já usados nas etiquetas salvas e com a unidade padrão.
+ */
+export async function listOptions(): Promise<OptionItem[]> {
+  const db = await openDb();
+  const seeded = await reqToPromise(db.transaction(SETTINGS, 'readonly').objectStore(SETTINGS).get('optionsSeeded'));
+  const current = await getAll<OptionItem>(OPTIONS);
+  if (seeded) return current;
+  const [labels, prefRow] = await Promise.all([
+    listLabels(),
+    reqToPromise(db.transaction(SETTINGS, 'readonly').objectStore(SETTINGS).get('preferences')) as Promise<
+      SettingRow | undefined
+    >,
+  ]);
+  const units = [DEFAULT_UNIT];
+  if (prefRow?.value?.defaultUnit) units.push(prefRow.value.defaultUnit);
+  const fresh = optionsFromLabels(labels, current, units);
+  const tx = db.transaction([OPTIONS, SETTINGS], 'readwrite');
+  for (const o of fresh) tx.objectStore(OPTIONS).put(o);
+  tx.objectStore(SETTINGS).put({ key: 'optionsSeeded', value: true });
+  await txDone(tx);
+  return [...current, ...fresh];
+}
+
+export async function saveOption(o: OptionItem): Promise<void> {
+  await put(OPTIONS, o);
+}
+
+export async function deleteOption(id: string): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction(OPTIONS, 'readwrite');
+  tx.objectStore(OPTIONS).delete(id);
   await txDone(tx);
 }

@@ -5,6 +5,10 @@ import type { LabelDraft, LabelRecord } from '../lib/types';
 import { HIGHLIGHT_COLORS, colorHex, colorLabel, newId, normalizeDraft, normalizeLot, sameContent } from '../lib/types';
 import { fitLabel, fitWarnings } from '../lib/fit';
 import { Label } from './Label';
+import { Combobox } from './Combobox';
+import type { ComboOption } from './Combobox';
+import type { OptionKind } from '../lib/options';
+import { optionKey, sortOptions } from '../lib/options';
 
 type FormState = { kind: 'new' | 'edit'; id?: string; draft: LabelDraft; title: string } | null;
 
@@ -30,15 +34,6 @@ export function Repository({ store }: { store: Store }) {
     if (!q) return sorted;
     return sorted.filter((r) => norm(r.vaccine).includes(q) || norm(r.lot).includes(q));
   }, [sorted, query]);
-
-  const labs = useMemo(
-    () => [...new Set(store.records.map((r) => r.lab).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [store.records],
-  );
-  const units = useMemo(
-    () => [...new Set([store.prefs.defaultUnit, ...store.records.map((r) => r.unit)].filter(Boolean))],
-    [store.records, store.prefs.defaultUnit],
-  );
 
   const openNew = () =>
     setForm({
@@ -102,8 +97,7 @@ export function Repository({ store }: { store: Store }) {
         <LabelForm
           key={`${form.kind}-${form.id ?? ''}-${form.title}`}
           state={form}
-          labs={labs}
-          units={units}
+          store={store}
           profile={store.profile}
           onCancel={() => setForm(null)}
           onSave={save}
@@ -206,15 +200,13 @@ function pick(r: LabelRecord): LabelDraft {
 
 function LabelForm({
   state,
-  labs,
-  units,
+  store,
   profile,
   onCancel,
   onSave,
 }: {
   state: NonNullable<FormState>;
-  labs: string[];
-  units: string[];
+  store: Store;
   profile: Store['profile'];
   onCancel: () => void;
   onSave: (d: LabelDraft) => Promise<string | null>;
@@ -256,31 +248,56 @@ function LabelForm({
   };
 
   const set = (k: keyof LabelDraft) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value });
+  const setVal = (k: 'vaccine' | 'lab' | 'unit') => (v: string) => setD((prev) => ({ ...prev, [k]: v }));
+
+  const byKind = (kind: OptionKind): ComboOption[] =>
+    sortOptions(store.options.filter((o) => o.kind === kind)).map((o) => ({ value: o.value }));
+  const vaccineOptions = useMemo(() => byKind('vaccine'), [store.options]); // eslint-disable-line
+  const unitOptions = useMemo(() => byKind('unit'), [store.options]); // eslint-disable-line
+  // Laboratórios: os já usados com a vacina escolhida aparecem primeiro (somente opções da lista).
+  const labOptions = useMemo(() => {
+    const all = byKind('lab');
+    const vk = optionKey(d.vaccine);
+    if (!vk) return all;
+    const used = new Set(store.records.filter((r) => optionKey(r.vaccine) === vk).map((r) => optionKey(r.lab)));
+    const first = all.filter((o) => used.has(optionKey(o.value)));
+    if (first.length === 0) return all;
+    return [
+      ...first.map((o) => ({ ...o, group: 'Já usados com esta vacina' })),
+      ...all.filter((o) => !used.has(optionKey(o.value))).map((o) => ({ ...o, group: 'Outros laboratórios' })),
+    ];
+  }, [store.options, store.records, d.vaccine]); // eslint-disable-line
+  const saveOpt = (kind: OptionKind) => async (v: string) => {
+    const { created, option } = await store.addOption(kind, v);
+    if (!created) store.notify(`“${option.value}” já estava nas opções.`);
+  };
 
   return (
     <form className="panel form-panel" ref={ref} onSubmit={submit} noValidate aria-labelledby="form-title">
       <h2 id="form-title">{state.title}</h2>
       <div className="form-grid">
         <div className="fields">
-          <div className="field">
-            <label htmlFor="f-vaccine">
-              Nome da vacina <span className="req">obrigatório</span>
-            </label>
-            <input
-              id="f-vaccine"
-              ref={firstRef}
-              value={d.vaccine}
-              onChange={set('vaccine')}
-              autoComplete="off"
-              aria-invalid={touched && missingVaccine}
-              aria-describedby={touched && missingVaccine ? 'e-vaccine' : undefined}
-            />
-            {touched && missingVaccine && (
-              <p className="field-error" id="e-vaccine">
-                Informe o nome da vacina.
-              </p>
-            )}
-          </div>
+          <Combobox
+            id="f-vaccine"
+            label={
+              <>
+                Nome da vacina <span className="req">obrigatório</span>
+              </>
+            }
+            noun="vacina"
+            value={d.vaccine}
+            onChange={setVal('vaccine')}
+            options={vaccineOptions}
+            onSaveOption={saveOpt('vaccine')}
+            inputRef={firstRef}
+            invalid={touched && missingVaccine}
+            describedBy={touched && missingVaccine ? 'e-vaccine' : undefined}
+          />
+          {touched && missingVaccine && (
+            <p className="field-error field-error-after" id="e-vaccine">
+              Informe o nome da vacina.
+            </p>
+          )}
           <div className="field">
             <label htmlFor="f-lot">
               Lote <span className="req">obrigatório</span>
@@ -306,24 +323,24 @@ function LabelForm({
               </p>
             )}
           </div>
-          <div className="field">
-            <label htmlFor="f-lab">Laboratório</label>
-            <input id="f-lab" value={d.lab} onChange={set('lab')} list="labs" autoComplete="off" />
-            <datalist id="labs">
-              {labs.map((l) => (
-                <option key={l} value={l} />
-              ))}
-            </datalist>
-          </div>
-          <div className="field">
-            <label htmlFor="f-unit">Unidade de saúde</label>
-            <input id="f-unit" value={d.unit} onChange={set('unit')} list="units" autoComplete="off" />
-            <datalist id="units">
-              {units.map((u) => (
-                <option key={u} value={u} />
-              ))}
-            </datalist>
-          </div>
+          <Combobox
+            id="f-lab"
+            label="Laboratório"
+            noun="laboratório"
+            value={d.lab}
+            onChange={setVal('lab')}
+            options={labOptions}
+            onSaveOption={saveOpt('lab')}
+          />
+          <Combobox
+            id="f-unit"
+            label="Unidade de saúde"
+            noun="unidade de saúde"
+            value={d.unit}
+            onChange={setVal('unit')}
+            options={unitOptions}
+            onSaveOption={saveOpt('unit')}
+          />
           <fieldset className="field colors">
             <legend>Destaque do nome da vacina</legend>
             <div className="color-options">

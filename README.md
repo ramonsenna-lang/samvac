@@ -61,7 +61,7 @@ O `netlify.toml` redireciona qualquer endereço para o `index.html` (status 200)
 
 ## Armazenamento dos dados
 
-- Tudo fica no **IndexedDB do navegador**, no banco `samvac`: etiquetas (`labels`), perfis de impressão (`printProfiles`) e preferências como a unidade padrão (`settings`).
+- Tudo fica no **IndexedDB do navegador**, no banco `samvac`: etiquetas (`labels`), perfis de impressão (`printProfiles`), preferências como a unidade padrão (`settings`) e cadastros auxiliares (`options`, desde a versão 2 do banco).
 - Os dados ficam **somente naquele navegador, naquele computador e naquele endereço do site**. Outro navegador, outro computador ou outro endereço (por exemplo, `localhost` e o site do Netlify) têm repositórios separados.
 - Os registros continuam ao recarregar a página, fechar e reabrir o navegador ou publicar uma nova versão no mesmo endereço.
 - O aplicativo pede ao navegador armazenamento persistente, para reduzir o risco de limpeza automática.
@@ -72,16 +72,27 @@ O `netlify.toml` redireciona qualquer endereço para o `index.html` (status 200)
 
 O esquema tem versão (`DB_VERSION` em `src/lib/db.ts`). Uma mudança futura deve aumentar a versão e acrescentar um bloco `if (oldVersion < N) { ... }` em `upgrade`, sem apagar stores nem registros existentes.
 
+### Cadastros auxiliares
+
+Em **Configurações → Cadastros auxiliares** ficam três listas independentes de sugestões: **Vacinas**, **Laboratórios** e **Unidades de saúde**. É possível adicionar, editar e remover opções.
+
+- Na atualização para a versão 2 (ou numa instalação nova), as listas são preenchidas uma vez com os nomes já usados nas etiquetas salvas, com `UBS 1 - Guará` e com a unidade padrão configurada.
+- No formulário **Nova etiqueta**, os campos Nome da vacina, Laboratório e Unidade de saúde são caixas de seleção pesquisáveis com digitação livre. Um valor novo vale só para aquela etiqueta, a menos que se clique em **Salvar para próximos cadastros**.
+- Ao escolher uma vacina, os laboratórios já usados com ela aparecem primeiro na lista.
+- Opções que diferem só por maiúsculas, acentos ou espaços não são duplicadas. A grafia escolhida é a que vai para a impressão.
+- Editar ou remover uma opção muda só as sugestões. As etiquetas salvas mantêm o texto gravado.
+
 ### Backup
 
 Em **Configurações de impressão → Dados e backup**:
 
-- **Exportar backup** baixa um arquivo `samvac-backup-AAAA-MM-DD-HH-MM.json` com etiquetas, preferências e perfis de impressão, no formato `samvac-backup`, versão 1.
+- **Exportar backup** baixa um arquivo `samvac-backup-AAAA-MM-DD-HH-MM.json` com etiquetas, preferências, perfis de impressão e cadastros auxiliares, no formato `samvac-backup`, versão 2.
 - **Importar backup** valida o arquivo inteiro antes de gravar. Se algo estiver inválido, nada é gravado.
   - Registros novos são acrescentados.
   - Duplicatas idênticas são ignoradas.
   - Em conflito (mesmo identificador, conteúdo diferente), o registro existente é preservado e o importado entra como um novo registro.
   - Perfis de impressão existentes mantêm os ajustes atuais.
+  - Cadastros auxiliares novos são acrescentados, sem duplicar. Backups antigos (versão 1), que não têm as listas, têm as sugestões recuperadas dos campos das etiquetas.
   - O resultado da importação aparece na tela.
 
 Cadastros reais e arquivos de backup não devem ir para o Git. O `.gitignore` já exclui `*backup*.json`.

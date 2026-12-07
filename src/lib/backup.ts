@@ -1,9 +1,17 @@
 import type { LabelRecord, Preferences, PrintProfile } from './types';
 import { colorHex, newId, normalizeDraft, sameContent } from './types';
 import { writeImport } from './db';
+import type { OptionItem, OptionKind } from './options';
+import { cleanValue, findOption, makeOption, optionsFromLabels } from './options';
 
 export const BACKUP_FORMAT = 'samvac-backup';
-export const BACKUP_VERSION = 1;
+/** v1: etiquetas, preferências e perfis. v2: + cadastros auxiliares (options). */
+export const BACKUP_VERSION = 2;
+
+export interface BackupOption {
+  kind: OptionKind;
+  value: string;
+}
 
 export interface BackupFile {
   format: typeof BACKUP_FORMAT;
@@ -12,9 +20,15 @@ export interface BackupFile {
   labels: LabelRecord[];
   preferences: Preferences;
   printProfiles: PrintProfile[];
+  options: BackupOption[];
 }
 
-export function buildBackup(labels: LabelRecord[], preferences: Preferences, profiles: PrintProfile[]): BackupFile {
+export function buildBackup(
+  labels: LabelRecord[],
+  preferences: Preferences,
+  profiles: PrintProfile[],
+  options: OptionItem[],
+): BackupFile {
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
@@ -22,6 +36,7 @@ export function buildBackup(labels: LabelRecord[], preferences: Preferences, pro
     labels,
     preferences,
     printProfiles: profiles,
+    options: options.map((o) => ({ kind: o.kind, value: o.value })),
   };
 }
 
@@ -115,6 +130,17 @@ export function parseBackup(text: string): BackupFile {
     };
   }
 
+  const options: BackupOption[] = [];
+  if (o.options !== undefined) {
+    if (!Array.isArray(o.options)) throw new Error('A lista de cadastros auxiliares do backup é inválida.');
+    o.options.forEach((x, i) => {
+      const r = x as Record<string, unknown>;
+      if (!r || typeof r !== 'object' || !['vaccine', 'lab', 'unit'].includes(r.kind as string) || !isStr(r.value))
+        throw new Error(`Cadastro auxiliar ${i + 1}: registro inválido.`);
+      if (cleanValue(r.value)) options.push({ kind: r.kind as OptionKind, value: cleanValue(r.value) });
+    });
+  }
+
   return {
     format: BACKUP_FORMAT,
     version: o.version,
@@ -122,6 +148,7 @@ export function parseBackup(text: string): BackupFile {
     labels,
     preferences,
     printProfiles,
+    options,
   };
 }
 
@@ -131,6 +158,7 @@ export interface ImportResult {
   conflicts: number;
   profilesAdded: number;
   profilesKept: number;
+  optionsAdded: number;
 }
 
 /**
@@ -143,12 +171,19 @@ export interface ImportResult {
  */
 export async function importBackup(
   backup: BackupFile,
-  current: { labels: LabelRecord[]; profiles: PrintProfile[]; preferences: Preferences | null },
+  current: { labels: LabelRecord[]; profiles: PrintProfile[]; preferences: Preferences | null; options: OptionItem[] },
 ): Promise<ImportResult> {
   const byId = new Map(current.labels.map((l) => [l.id, l]));
   const known: LabelRecord[] = [...current.labels];
   const toWrite: LabelRecord[] = [];
-  const result: ImportResult = { added: 0, duplicates: 0, conflicts: 0, profilesAdded: 0, profilesKept: 0 };
+  const result: ImportResult = {
+    added: 0,
+    duplicates: 0,
+    conflicts: 0,
+    profilesAdded: 0,
+    profilesKept: 0,
+    optionsAdded: 0,
+  };
 
   for (const imp of backup.labels) {
     if (known.some((k) => sameContent(k, imp))) {
@@ -179,6 +214,23 @@ export async function importBackup(
     }
   }
 
-  await writeImport(toWrite, profilesToWrite, null);
+  // Cadastros auxiliares: acrescenta só opções novas (sem diferença de maiúsculas, acentos ou espaços).
+  // Backups antigos (v1) não têm listas: as sugestões são recuperadas dos campos das etiquetas.
+  let optionsToWrite: OptionItem[];
+  if (backup.version < 2) {
+    optionsToWrite = optionsFromLabels(backup.labels, current.options);
+  } else {
+    const all = [...current.options];
+    optionsToWrite = [];
+    for (const bo of backup.options) {
+      if (findOption(all, bo.kind, bo.value)) continue;
+      const o = makeOption(bo.kind, bo.value);
+      all.push(o);
+      optionsToWrite.push(o);
+    }
+  }
+  result.optionsAdded = optionsToWrite.length;
+
+  await writeImport(toWrite, profilesToWrite, null, optionsToWrite);
   return result;
 }

@@ -5,6 +5,7 @@ import { DEFAULT_UNIT } from '../lib/types';
 import { checkGrid, defaultProfile, DEFAULT_PROFILE_ID, fmt } from '../lib/profiles';
 import { buildBackup, downloadBackup, importBackup, parseBackup } from '../lib/backup';
 import { PrintHelp } from './PrintHelp';
+import { AuxLists } from './AuxLists';
 
 type NumKey = 'marginTop' | 'marginLeft' | 'gapX' | 'gapY' | 'offsetX' | 'offsetY';
 
@@ -23,7 +24,7 @@ export function Settings({ store }: { store: Store }) {
       <div className="page-head">
         <div>
           <h1>Configurações de impressão</h1>
-          <p className="muted">Calibração da folha adesiva, unidade padrão e backup dos dados locais.</p>
+          <p className="muted">Calibração da folha adesiva, unidade padrão, cadastros auxiliares e backup dos dados locais.</p>
         </div>
       </div>
       <div className="settings-grid">
@@ -33,6 +34,7 @@ export function Settings({ store }: { store: Store }) {
           <BackupPanel store={store} />
         </div>
       </div>
+      <AuxLists store={store} />
     </div>
   );
 }
@@ -234,7 +236,7 @@ function BackupPanel({ store }: { store: Store }) {
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   const doExport = () => {
-    downloadBackup(buildBackup(store.records, store.prefs, store.profiles));
+    downloadBackup(buildBackup(store.records, store.prefs, store.profiles, store.options));
     store.notify(`Backup exportado com ${store.records.length} etiqueta(s).`);
   };
 
@@ -243,7 +245,12 @@ function BackupPanel({ store }: { store: Store }) {
     try {
       const text = await file.text();
       const backup = parseBackup(text);
-      const r = await importBackup(backup, { labels: store.records, profiles: store.profiles, preferences: store.prefs });
+      const r = await importBackup(backup, {
+        labels: store.records,
+        profiles: store.profiles,
+        preferences: store.prefs,
+        options: store.options,
+      });
       await store.reload();
       const parts = [
         `${r.added} etiqueta(s) nova(s) adicionada(s)`,
@@ -253,6 +260,7 @@ function BackupPanel({ store }: { store: Store }) {
         parts.push(
           `${r.conflicts} conflito(s): os registros existentes foram preservados e os importados entraram como novos`,
         );
+      if (r.optionsAdded) parts.push(`${r.optionsAdded} opção(ões) de cadastros auxiliares adicionada(s)`);
       if (r.profilesAdded) parts.push(`${r.profilesAdded} perfil(is) de impressão adicionado(s)`);
       if (r.profilesKept) parts.push(`${r.profilesKept} perfil(is) já existente(s) mantido(s) com os ajustes atuais`);
       setResult({ ok: true, text: `Importação concluída: ${parts.join('; ')}.` });
@@ -270,7 +278,7 @@ function BackupPanel({ store }: { store: Store }) {
     <section className="panel" aria-labelledby="dados-title">
       <h2 id="dados-title">Dados e backup</h2>
       <p>
-        As etiquetas, a unidade padrão e os perfis de impressão ficam salvos <strong>somente neste navegador</strong>,
+        As etiquetas, a unidade padrão, os cadastros auxiliares e os perfis de impressão ficam salvos <strong>somente neste navegador</strong>,
         neste computador. Nada é enviado para a internet.
       </p>
       <p>

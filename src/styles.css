@@ -1094,6 +1094,157 @@ button.cell-empty:hover {
   max-width: 90vw;
 }
 
+/* ---------- Caixa de seleção pesquisável ---------- */
+.combo-box {
+  position: relative;
+}
+.combo-box input {
+  padding-right: 2.6rem;
+}
+.combo-toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: transparent;
+  color: var(--petroleo);
+  font-size: 1rem;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.combo-toggle:hover {
+  background: var(--jade-claro);
+}
+.combo-list {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  max-height: 260px;
+  overflow: auto;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: #fff;
+  border: 1.5px solid var(--petroleo);
+  border-radius: 8px;
+  box-shadow: 0 10px 24px rgba(7, 94, 89, 0.18);
+}
+.combo-opt {
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+}
+.combo-opt.active {
+  background: var(--jade-claro);
+}
+.combo-opt.selected {
+  font-weight: 700;
+}
+.combo-group {
+  padding: 0.45rem 0.75rem 0.2rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-suave);
+  font-weight: 700;
+}
+.combo-empty {
+  padding: 0.5rem 0.75rem;
+  color: var(--texto-suave);
+  font-size: 0.9rem;
+}
+.combo-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin-top: 0.4rem;
+}
+.combo-new .hint {
+  margin: 0;
+}
+.combo-saved {
+  color: var(--petroleo);
+  font-weight: 600;
+}
+.field-error-after {
+  margin: -0.6rem 0 0.9rem;
+}
+
+/* ---------- Cadastros auxiliares ---------- */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 2px solid var(--borda);
+  margin: 1rem 0;
+}
+.tab {
+  border: 0;
+  background: transparent;
+  padding: 0.6rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--petroleo-escuro);
+  border-bottom: 3px solid transparent;
+  margin-bottom: -2px;
+  cursor: pointer;
+}
+.tab.active {
+  border-bottom-color: var(--petroleo);
+  color: var(--petroleo);
+}
+.tab-count {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 0.35em;
+  border-radius: 999px;
+  background: var(--jade-claro);
+  font-size: 0.8rem;
+}
+.aux-add,
+.aux-edit {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  max-width: 560px;
+}
+.aux-items {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  columns: 2 320px;
+  column-gap: 1.5rem;
+}
+.aux-item {
+  break-inside: avoid;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--borda);
+}
+.aux-value {
+  font-weight: 600;
+}
+.aux-use {
+  font-weight: 400;
+  font-size: 0.85rem;
+}
+.aux-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+.aux-edit {
+  width: 100%;
+}
+
 /* ---------- Responsivo ---------- */
 @media (max-width: 1000px) {
   .builder,
