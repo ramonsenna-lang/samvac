@@ -16,3 +16,5 @@ backups/
 *.mp4
 /Logótipo*.png
 /Imagem*
+
+*.tsbuildinfo
