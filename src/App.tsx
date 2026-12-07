@@ -259,7 +259,7 @@ function Shell({
         {children}
       </main>
       <footer className="footer">
-        SAMVAC — em homenagem a Samara. Os dados ficam somente neste navegador.
+        SamVac — Desenvolvido por Ramon Senna, em homenagem a irmã Enfermeira Samara Linze. Os cadastros ficam somente neste navegador.
       </footer>
     </div>
   );
