@@ -114,7 +114,9 @@ export function Welcome({ onEnter }: { onEnter: () => void }) {
       </main>
 
       <footer className="landing-foot">
-        SamVac — Desenvolvido por Ramon Senna, em homenagem a irmã Enfermeira Samara Linze. Os cadastros ficam somente neste navegador.
+        SamVac — Desenvolvido por Ramon Senna em homenagem à sua irmã, a enfermeira Samara Linze.
+        <br />
+        Os cadastros são armazenados apenas neste navegador.
       </footer>
     </div>
   );
