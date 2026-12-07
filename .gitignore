@@ -19,3 +19,8 @@ backups/
 
 *.tsbuildinfo
 verificacao/
+
+# Foto da tela de entrada (parte do app)
+!public/brand/*.jpg
+# Imagens de referência enviadas pelo proprietário
+/SamVac_*
