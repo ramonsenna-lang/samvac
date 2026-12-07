@@ -306,7 +306,7 @@ fieldset {
   align-items: center;
 }
 .landing-logo {
-  height: 44px;
+  height: 58px;
   width: auto;
   display: block;
 }
@@ -503,7 +503,7 @@ fieldset {
 }
 @media (max-width: 520px) {
   .landing-logo {
-    height: 34px;
+    height: 42px;
   }
   .landing-toplink {
     font-size: 0.95rem;
@@ -555,7 +555,7 @@ fieldset {
   text-decoration: none;
 }
 .brand-logo {
-  height: 40px;
+  height: 46px;
   width: auto;
 }
 .brand-sub {
@@ -1408,7 +1408,7 @@ button.cell-empty:hover {
     text-align: center;
   }
   .brand-logo {
-    height: 32px;
+    height: 36px;
   }
 }
 

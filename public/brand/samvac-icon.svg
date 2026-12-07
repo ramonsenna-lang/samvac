@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="SamVac">
+  <!-- Etiqueta com canto dobrado -->
+  <path d="M20 8h72a16 16 0 0 1 16 16v54L78 108H20A12 12 0 0 1 8 96V20A12 12 0 0 1 20 8z" fill="#fff" stroke="#0A4A45" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M78 108V90a12 12 0 0 1 12-12h18z" fill="#16A085" stroke="#0A4A45" stroke-width="7" stroke-linejoin="round"/>
+  <!-- Seringa na diagonal, agulha para baixo e à esquerda -->
+  <g transform="translate(55 54) rotate(45) scale(0.78) translate(-56 -55)" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M56 6v13M45 6h22" stroke="#0A4A45" stroke-width="7" fill="none"/>
+    <path d="M39 26h34" stroke="#0A4A45" stroke-width="7" fill="none"/>
+    <rect x="42" y="26" width="28" height="50" rx="5" fill="#fff" stroke="#0A4A45" stroke-width="7"/>
+    <rect x="47.5" y="48" width="17" height="23" rx="2" fill="#16A085"/>
+    <path d="M42 38h10M42 48h7M42 58h10M42 68h7" stroke="#0A4A45" stroke-width="4" fill="none"/>
+    <path d="M50 76h12l-2.5 8h-7z" fill="#0A4A45" stroke="#0A4A45" stroke-width="3"/>
+    <path d="M56 84v20" stroke="#0A4A45" stroke-width="5" fill="none"/>
+  </g>
+</svg>
