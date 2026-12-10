@@ -30,6 +30,11 @@ export interface PrintProfile {
   gapY: number; // espaçamento entre linhas, mm
   offsetX: number; // deslocamento fino horizontal, mm
   offsetY: number; // deslocamento fino vertical, mm
+  /**
+   * Ajuste vertical do conteúdo por coluna física, mm (positivo desce).
+   * Ausente em perfis antigos: equivale a 0,0 mm em todas as colunas.
+   */
+  columnOffsetsY?: number[];
   /** false enquanto os valores de margem e espaçamento forem estimados ("A calibrar"). */
   calibrated: boolean;
   updatedAt: string;

@@ -1,6 +1,6 @@
 import type { PrintProfile } from '../lib/types';
 import type { PlacedLabel } from '../lib/layout';
-import { capacity, cellOrigin } from '../lib/profiles';
+import { capacity, cellOrigin, columnOffsetY, crossSpan, fmt, testRows } from '../lib/profiles';
 import { Label } from './Label';
 
 interface Props {
@@ -22,27 +22,44 @@ interface Props {
 export function SheetPage({ profile: p, labels, mode, startPosition, onPickStart, pageNumber }: Props) {
   const total = capacity(p);
   const byPos = new Map(labels.map((l) => [l.position, l]));
+  const crossRows = testRows(p);
   const cells = [];
   for (let i = 0; i < total; i++) {
     const { x, y } = cellOrigin(p, i);
     const placed = byPos.get(i);
     const row = Math.floor(i / p.columns);
     const col = i % p.columns;
-    const edge = row === 0 || row === p.rows - 1 || col === 0 || col === p.columns - 1;
+    // Coluna física da folha: vale também em folhas parciais e nas páginas seguintes.
+    const shiftY = columnOffsetY(p, col);
     const style = { left: `${x}mm`, top: `${y}mm`, width: `${p.labelWidth}mm`, height: `${p.labelHeight}mm` };
 
     if (mode === 'test') {
       cells.push(
-        <div key={i} className={`cell cell-test${edge ? ' cell-edge' : ''}`} style={style}>
-          {edge ? (
-            <span>
-              Linha {row + 1} · Col. {col + 1}
-              <br />
-              Posição {i + 1}
-            </span>
-          ) : (
-            <span className="cell-num">{i + 1}</span>
-          )}
+        <div key={i} className={`cell cell-test${crossRows.includes(row) ? ' cell-edge' : ''}`} style={style}>
+          <div className="test-content" style={shiftY ? { transform: `translateY(${shiftY}mm)` } : undefined}>
+            {crossRows.includes(row) ? (
+              <>
+                <span className="test-id">
+                  Coluna {col + 1}
+                  <br />
+                  Linha {row + 1}
+                </span>
+                <span className="test-cross" />
+                <span className="test-id">
+                  Posição {i + 1}
+                  {shiftY !== 0 && (
+                    <>
+                      <br />
+                      {shiftY > 0 ? '+' : '-'}
+                      {fmtStep(Math.abs(shiftY))} mm
+                    </>
+                  )}
+                </span>
+              </>
+            ) : (
+              <span className="cell-num">{i + 1}</span>
+            )}
+          </div>
         </div>,
       );
       continue;
@@ -56,6 +73,7 @@ export function SheetPage({ profile: p, labels, mode, startPosition, onPickStart
           profile={p}
           className={`cell ${mode === 'preview' ? 'cell-filled' : ''}`}
           style={{ position: 'absolute', ...style }}
+          shiftY={shiftY}
         />,
       );
       continue;
@@ -99,6 +117,10 @@ export function SheetPage({ profile: p, labels, mode, startPosition, onPickStart
   );
 }
 
+function fmtStep(n: number): string {
+  return n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+}
+
 function TestMarks({ p }: { p: PrintProfile }) {
   const first = cellOrigin(p, 0);
   const last = cellOrigin(p, capacity(p) - 1);
@@ -133,6 +155,11 @@ function TestMarks({ p }: { p: PrintProfile }) {
       <div className="test-caption" style={{ top: `${Math.max(1, first.y - 9)}mm` }}>
         SAMVAC · Teste de alinhamento · {p.name}
       </div>
+      {p.rows > 1 && (
+        <div className="test-caption" style={{ top: `${Math.min(bottom + 2.5, p.paperHeight - 8)}mm` }}>
+          Confira a escala: da cruz da linha 1 à cruz da linha {p.rows}, na mesma coluna, devem dar {fmt(crossSpan(p))} mm.
+        </div>
+      )}
     </>
   );
 }

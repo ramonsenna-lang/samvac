@@ -143,10 +143,12 @@ Papel, etiqueta e grade vêm da embalagem. Margens e espaçamentos são estimati
 ## Calibração
 
 1. Em **Configurações de impressão**, clique em **Imprimir teste de alinhamento** e imprima em **papel comum**, com escala 100%.
-2. O teste mostra o contorno das 80 posições, com a primeira e a última linha e coluna identificadas e marcas de referência nos cantos da grade.
+2. O teste mostra o contorno das 80 posições e uma cruz no centro da primeira, da intermediária e da última etiqueta de cada coluna, com coluna, linha e posição identificadas (só na folha de teste). Use papel comum do mesmo tamanho do perfil.
+   **Confira a escala primeiro:** da cruz da linha 1 à cruz da linha 20, na mesma coluna, o certo é 241,30 mm (com espaçamento entre linhas 0). Se der menos, a página está sendo reduzida: confira o papel Carta e a escala 100% no navegador e nas propriedades da impressora.
 3. Coloque a folha impressa sobre uma folha adesiva e olhe contra a luz.
 4. **Deslocamento uniforme** (o mesmo desvio no início e no fim da folha): ajuste a margem superior ou esquerda, ou o deslocamento fino, pela medida do desvio. Valores positivos movem para a direita e para baixo.
-5. **Desvio que cresce ao longo da folha** (certo no início e errado no fim): ajuste o espaçamento. Divida o desvio da última linha por 19 (espaçamento entre linhas) ou o da última coluna por 3 (espaçamento entre colunas).
+5. **Desvio que cresce ao longo da folha** (certo no início e errado no fim): confira a escala e, só se ela estiver correta, ajuste o espaçamento. Divida o desvio da última linha por 19 (espaçamento entre linhas) ou o da última coluna por 3 (espaçamento entre colunas).
+   **Uma só coluna desviada, por igual da primeira à última linha**: use o **Ajuste vertical por coluna** (passos de 0,1 mm; positivo desce, negativo sobe). Ele move o texto e a cruz daquela coluna física em todas as páginas; o contorno continua na posição original. Para a coluna 2, comece testando +0,5 mm. **Zerar ajustes por coluna** volta todas a 0,0 mm. Os ajustes ficam no perfil de papel (`columnOffsetsY`); perfis antigos sem o campo equivalem a 0,0 mm.
 6. Clique em **Salvar ajustes**, imprima o teste de novo e repita até alinhar.
 7. Marque **Calibração conferida na impressora do posto** e salve. Os avisos “A calibrar” desaparecem.
 

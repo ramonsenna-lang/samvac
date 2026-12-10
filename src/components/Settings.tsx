@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Store } from '../App';
 import type { PrintProfile } from '../lib/types';
-import { checkGrid, defaultProfile, DEFAULT_PROFILE_ID, fmt } from '../lib/profiles';
+import {
+  checkGrid,
+  columnOffsets,
+  crossSpan,
+  defaultProfile,
+  DEFAULT_PROFILE_ID,
+  fmt,
+  testRows,
+} from '../lib/profiles';
 import { buildBackup, downloadBackup, importBackup, parseBackup } from '../lib/backup';
 import { PrintHelp } from './PrintHelp';
+import { ColumnOffsets } from './ColumnOffsets';
 import { AuxLists } from './AuxLists';
 import { Combobox } from './Combobox';
 import { cleanValue, isActive, sortOptions } from '../lib/options';
@@ -84,7 +93,13 @@ function ProfileEditor({ store }: { store: Store }) {
   }, [saved]);
 
   const grid = checkGrid(draft);
-  const dirty = FIELDS.some((f) => draft[f.key] !== saved[f.key]) || draft.calibrated !== saved.calibrated;
+  const savedCols = columnOffsets(saved);
+  const draftCols = columnOffsets(draft);
+  const dirty =
+    FIELDS.some((f) => draft[f.key] !== saved[f.key]) ||
+    draft.calibrated !== saved.calibrated ||
+    draftCols.some((v, c) => v !== savedCols[c]);
+  const rowsWithCross = testRows(saved).map((r) => r + 1);
 
   const change = (k: NumKey, v: string) => {
     setTexts({ ...texts, [k]: v });
@@ -99,13 +114,15 @@ function ProfileEditor({ store }: { store: Store }) {
   };
 
   const reset = async () => {
-    if (!window.confirm('Restaurar as margens e espaçamentos estimados de fábrica? Os ajustes atuais serão substituídos.'))
+    if (!window.confirm(
+      'Restaurar as margens e espaçamentos estimados de fábrica? Os ajustes atuais, inclusive os por coluna, serão substituídos.',
+    ))
       return;
     const def = defaultProfile();
     const next: PrintProfile =
       saved.id === DEFAULT_PROFILE_ID
         ? { ...def, updatedAt: new Date().toISOString() }
-        : { ...saved, offsetX: 0, offsetY: 0, calibrated: false, updatedAt: new Date().toISOString() };
+        : { ...saved, offsetX: 0, offsetY: 0, columnOffsetsY: undefined, calibrated: false, updatedAt: new Date().toISOString() };
     await store.saveProfile(next);
     store.notify('Valores de fábrica restaurados.');
   };
@@ -141,6 +158,7 @@ function ProfileEditor({ store }: { store: Store }) {
         </p>
       )}
 
+      <h3>Calibração</h3>
       <div className="mm-grid">
         {FIELDS.map((f) => {
           const id = `p-${f.key}`;
@@ -166,6 +184,12 @@ function ProfileEditor({ store }: { store: Store }) {
           );
         })}
       </div>
+
+      <ColumnOffsets
+        values={draftCols}
+        onChange={(next) => setDraft({ ...draft, columnOffsetsY: next })}
+        resetKey={saved.updatedAt}
+      />
 
       <label className="check">
         <input
@@ -213,19 +237,34 @@ function ProfileEditor({ store }: { store: Store }) {
       <div className="calib-guide">
         <h3>Como calibrar</h3>
         <ol>
-          <li>Clique em “Imprimir teste de alinhamento” e imprima em papel comum, com escala 100%.</li>
+          <li>
+            Clique em “Imprimir teste de alinhamento” e imprima em papel comum do mesmo tamanho do perfil (
+            {saved.paperName}, {fmt(saved.paperWidth)} × {fmt(saved.paperHeight)} mm), em escala 100% ou “Tamanho real”.
+          </li>
+          {saved.rows > 1 && (
+            <li>
+              <strong>Confira a escala primeiro.</strong> Com uma régua, meça da cruz da linha 1 até a cruz da linha{' '}
+              {saved.rows}, na mesma coluna. O certo é {fmt(crossSpan(saved))} mm. Se der menos, a impressora está
+              reduzindo a página: confira o papel {saved.paperName} e a escala 100% no navegador e também nas propriedades
+              da impressora.
+            </li>
+          )}
           <li>
             Coloque o papel impresso sobre uma folha adesiva e olhe contra a luz. Os contornos devem coincidir com as
-            etiquetas, principalmente na primeira e na última linha e coluna.
+            etiquetas, e as cruzes (linhas {rowsWithCross.join(', ')}) devem ficar no centro delas.
           </li>
           <li>
             <strong>Se tudo estiver deslocado igualmente</strong> (o mesmo desvio em cima e embaixo), ajuste a margem
             superior ou esquerda, ou o deslocamento fino, pela medida do desvio.
           </li>
           <li>
-            <strong>Se o desvio aumentar ao longo da folha</strong> (certo no início e errado no fim), ajuste o
-            espaçamento entre linhas ou colunas. Divida o desvio da última linha por {saved.rows - 1} (ou da última coluna
+            <strong>Se o desvio aumentar ao longo da folha</strong> (certo no início e errado no fim), confira a escala.
+            Só se ela estiver correta, ajuste o espaçamento entre linhas ou colunas. Divida o desvio da última linha por {saved.rows - 1} (ou da última coluna
             por {saved.columns - 1}).
+          </li>
+          <li>
+            <strong>Se só uma coluna estiver desviada, por igual da primeira à última linha</strong>, use o “Ajuste
+            vertical por coluna”. Ele move o texto e a cruz; o contorno continua no lugar original.
           </li>
           <li>Salve, imprima o teste de novo e repita até alinhar. Depois marque “Calibração conferida”.</li>
         </ol>

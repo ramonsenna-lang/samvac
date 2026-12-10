@@ -127,6 +127,9 @@ export function parseBackup(text: string): BackupFile {
     if (!isStr(r.id) || !isStr(r.name)) throw new Error(`Perfil ${n}: identificação ausente.`);
     for (const f of numFields) if (!isNum(r[f])) throw new Error(`Perfil ${n}: campo ${f} inválido.`);
     if ((r.columns as number) < 1 || (r.rows as number) < 1) throw new Error(`Perfil ${n}: grade inválida.`);
+    // Opcional: backups anteriores ao ajuste por coluna não têm este campo (equivale a 0,0 mm).
+    if (r.columnOffsetsY !== undefined && !(Array.isArray(r.columnOffsetsY) && r.columnOffsetsY.every(isNum)))
+      throw new Error(`Perfil ${n}: ajuste vertical por coluna inválido.`);
     return {
       id: r.id,
       name: r.name,
@@ -134,6 +137,7 @@ export function parseBackup(text: string): BackupFile {
       calibrated: r.calibrated === true,
       updatedAt: isStr(r.updatedAt) ? r.updatedAt : new Date().toISOString(),
       ...Object.fromEntries(numFields.map((f) => [f, r[f] as number])),
+      ...(r.columnOffsetsY ? { columnOffsetsY: r.columnOffsetsY as number[] } : {}),
     } as PrintProfile;
   });
 

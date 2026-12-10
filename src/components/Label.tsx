@@ -9,10 +9,12 @@ interface Props {
   profile: Pick<PrintProfile, 'labelWidth' | 'labelHeight'>;
   style?: CSSProperties;
   className?: string;
+  /** Desloca só o conteúdo, em mm (positivo desce). O contorno da etiqueta não se move. */
+  shiftY?: number;
 }
 
 /** Etiqueta em milímetros reais. A escala da prévia é aplicada pelo contêiner, nunca aqui. */
-export function Label({ data, profile, style, className }: Props) {
+export function Label({ data, profile, style, className, shiftY = 0 }: Props) {
   const m = labelMetrics(profile);
   const fit = fitLabel(data, profile);
   const bg = colorHex(data.color);
@@ -54,10 +56,13 @@ export function Label({ data, profile, style, className }: Props) {
         ...style,
       }}
     >
-      {line('vaccine', 'lbl-vac')}
-      {line('lot', 'lbl-lot')}
-      {line('lab', 'lbl-lab')}
-      {line('unit', 'lbl-unit')}
+      {/* transform, e não top: o navegador arredonda top para pixels inteiros (0,26 mm) no texto. */}
+      <div className="lbl-content" style={shiftY ? { transform: `translateY(${shiftY}mm)` } : undefined}>
+        {line('vaccine', 'lbl-vac')}
+        {line('lot', 'lbl-lot')}
+        {line('lab', 'lbl-lab')}
+        {line('unit', 'lbl-unit')}
+      </div>
     </div>
   );
 }

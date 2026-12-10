@@ -43,6 +43,38 @@ export interface GridCheck {
 
 const EPS = 0.05;
 
+/** Incremento do ajuste vertical por coluna, mm. */
+export const COLUMN_STEP = 0.1;
+
+export function roundStep(v: number): number {
+  return Math.round(v * 10) / 10 || 0;
+}
+
+/** Ajuste vertical (mm) de uma coluna 0-based; 0 quando o perfil ainda não tem ajustes. */
+export function columnOffsetY(p: Pick<PrintProfile, 'columnOffsetsY'>, col: number): number {
+  return p.columnOffsetsY?.[col] ?? 0;
+}
+
+/** Lista completa de ajustes, com um valor por coluna do perfil. */
+export function columnOffsets(p: PrintProfile): number[] {
+  return Array.from({ length: p.columns }, (_, c) => columnOffsetY(p, c));
+}
+
+/** Limite do ajuste: meia etiqueta. Acima disso o texto já estaria na etiqueta vizinha. */
+export function maxColumnOffset(p: PrintProfile): number {
+  return Math.floor(p.labelHeight * 5) / 10;
+}
+
+/** Linhas (0-based) que recebem a cruz no teste: primeira, intermediária e última. */
+export function testRows(p: PrintProfile): number[] {
+  return [...new Set([0, Math.floor((p.rows - 1) / 2), p.rows - 1])];
+}
+
+/** Distância (mm) entre as cruzes da primeira e da última linha em escala 100%. */
+export function crossSpan(p: PrintProfile): number {
+  return (p.rows - 1) * (p.labelHeight + p.gapY);
+}
+
 /** Valida se a grade inteira, com margens e deslocamento, cabe dentro da folha. */
 export function checkGrid(p: PrintProfile): GridCheck {
   const messages: string[] = [];
@@ -57,6 +89,12 @@ export function checkGrid(p: PrintProfile): GridCheck {
   for (const [name, v] of nums) {
     if (!Number.isFinite(v)) messages.push(`${name}: informe um número.`);
   }
+  const limit = maxColumnOffset(p);
+  columnOffsets(p).forEach((v, c) => {
+    if (!Number.isFinite(v)) messages.push(`Ajuste vertical da coluna ${c + 1}: informe um número.`);
+    else if (Math.abs(v) > limit + 1e-6)
+      messages.push(`Ajuste vertical da coluna ${c + 1}: use um valor entre -${fmt(limit)} e +${fmt(limit)} mm.`);
+  });
   if (p.gapX < 0) messages.push('O espaçamento entre colunas não pode ser negativo.');
   if (p.gapY < 0) messages.push('O espaçamento entre linhas não pode ser negativo.');
   const left = p.marginLeft + p.offsetX;
